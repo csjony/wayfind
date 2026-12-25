@@ -1,0 +1,38 @@
+{
+  "name": "wayfind",
+  "version": "1.0.0",
+  "description": "Wayfind: what is open within a walk. PostGIS on Supabase, Next.js on Vercel.",
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "build:static": "WAYFIND_STATIC=1 next build --webpack",
+    "demo-db": "node scripts/build-demo-db.mjs public/demo-db.tar.gz",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-postgis": "^0.3.4",
+    "@supabase/supabase-js": "^2.121.0",
+    "maplibre-gl": "^6.23.1",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

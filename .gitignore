@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+public/demo-db.tar.gz
+.env*.local
+.vercel
+supabase/.branches
+supabase/.temp
