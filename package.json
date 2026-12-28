@@ -9,7 +9,7 @@
     "demo-db": "node scripts/build-demo-db.mjs public/demo-db.tar.gz",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "copy-worker": "node -e \"require('node:fs').copyFileSync(require.resolve('maplibre-gl/dist/maplibre-gl-worker.mjs'),'public/maplibre-gl-worker.mjs')\"",
+    "copy-worker": "node -e \"const fs=require('node:fs');fs.mkdirSync('public',{recursive:true});fs.copyFileSync(require.resolve('maplibre-gl/dist/maplibre-gl-worker.mjs'),'public/maplibre-gl-worker.mjs')\"",
     "predev": "npm run copy-worker",
     "prebuild": "npm run copy-worker",
     "prebuild:static": "npm run copy-worker"
