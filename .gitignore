@@ -8,3 +8,4 @@ public/demo-db.tar.gz
 .vercel
 supabase/.branches
 supabase/.temp
+public/maplibre-gl-worker.mjs

@@ -66,6 +66,8 @@ export default function MapApp() {
   // The map.
   useEffect(() => {
     if (!mapEl.current || map.current) return;
+    // Bundlers move MapLibre's code, so point it at the worker file copied into public/ at build time.
+    maplibregl.setWorkerUrl(new URL(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/maplibre-gl-worker.mjs`, window.location.origin).href);
     const m = new maplibregl.Map({ container: mapEl.current, style: STYLE, center: [SOL.lng, SOL.lat], zoom: 14.2, attributionControl: { compact: true } });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.current = m;
