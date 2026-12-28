@@ -66,6 +66,16 @@ describe.each(backends)("%s", (_name, make) => {
     expect(Object.fromEntries(rows.map((r) => [r.category, r.n]))).toMatchObject({ cafe: 298, pharmacy: 104 });
   });
 
+  it("places in view: a city box, and the whole world without an antipodal error", async () => {
+    const city = await run(null, "select * from places_in_view(-3.72, 40.41, -3.69, 40.43)");
+    expect(city.length).toBeGreaterThan(0);
+    // Geography boxes have great-circle edges, so allow a hair past the corners.
+    const e = 0.002;
+    expect(city.every((r) => r.lng >= -3.72 - e && r.lng <= -3.69 + e && r.lat >= 40.41 - e && r.lat <= 40.43 + e)).toBe(true);
+    const world = await run(null, "select count(*)::int n from places_in_view(-180, -90, 180, 90, max_results => 2000)");
+    expect(world[0].n).toBe(900);
+  });
+
   it("nearby: within the radius, nearest first, with walking time", async () => {
     const rows = await run(null, "select * from nearby_places($1, $2, 600)", [SOL.lat, SOL.lng]);
     expect(rows.length).toBeGreaterThan(10);

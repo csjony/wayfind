@@ -70,7 +70,9 @@ returns table (id bigint, name text, category place_category, lat double precisi
 language sql stable parallel safe as $$
   select p.id, p.name, p.category, st_y(p.geog::geometry), st_x(p.geog::geometry)
   from public.places p
-  where p.geog && st_makeenvelope(min_lng, min_lat, max_lng, max_lat, 4326)::geography
+  -- A box 180 degrees wide or more has no single geodesic shape (PostGIS refuses it as
+  -- antipodal), so the whole-world view skips the box and keeps the other filters.
+  where (max_lng - min_lng >= 180 or p.geog && st_makeenvelope(min_lng, min_lat, max_lng, max_lat, 4326)::geography)
     and (categories is null or p.category = any(categories))
   limit least(max_results, 2000)
 $$;
