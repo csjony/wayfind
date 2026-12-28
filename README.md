@@ -19,7 +19,7 @@
 
 </div>
 
-> Portfolio project, built with AI-assisted engineering.. The 900 places in central Madrid are made up; the basemap is OpenStreetMap.
+> Portfolio project, built with AI-assisted engineering. The 900 places in central Madrid are made up; the basemap is OpenStreetMap.
 
 ![Wayfind walkthrough: pharmacies open on a Monday afternoon near Sol, cafés open on Sunday, a density map, DBSCAN clusters, lists by user and the query plan](docs/walkthrough.gif)
 
