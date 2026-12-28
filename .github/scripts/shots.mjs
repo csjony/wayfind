@@ -38,7 +38,11 @@ const save = page.getByLabel(/^Save /).first();
 await save.selectOption({ label: "Late-night pharmacies (alex's)" });
 await page.getByText(/The database refused/).waitFor();
 await page.getByRole("tab", { name: /Queries/ }).click();
-await page.getByText(/places_geog_idx/).first().waitFor();
+// The newest query is the refused save, so open the radius search to show its index plan.
+const nearby = page.locator("details", { has: page.locator("pre.plan", { hasText: "places_geog_idx" }) }).first();
+await nearby.locator("summary").click();
+await nearby.locator("pre.plan").waitFor();
+await nearby.scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${out}/queries.png` });
 
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
