@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoDb, USERS } from "@/lib/demo-db";
 import { recordedDb, type Recording } from "@/lib/recorded-db";
 import { supabaseDb } from "@/lib/supabase-db";
+import { SketchMap } from "./SketchMap";
 import { CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, type Category, type Cluster, type Db, type DensityCell, type List, type ListPlace, type Nearby, type QueryLog } from "@/lib/types";
 
 const STYLE = "https://tiles.openfreemap.org/styles/positron";
@@ -19,6 +20,8 @@ const WHEN: { id: string; label: string; at: () => string | null }[] = [
   { id: "sun13", label: "Sunday 13:00", at: () => "2026-12-13T13:00:00+01:00" },
   { id: "night", label: "2:00 at night", at: () => "2026-12-14T02:00:00+01:00" },
 ];
+// "Monday 15:30" keeps its capital; "Right now" reads "right now" in a sentence.
+const openLabel = (l: string) => (/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1));
 const empty: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const circle = (lat: number, lng: number, r: number): GeoJSON.Feature => ({
   type: "Feature", properties: {},
@@ -83,14 +86,14 @@ export default function MapApp() {
     if (!mapEl.current || map.current) return;
     // Without WebGL the map can't be drawn; the search and the list still work.
     const gl = document.createElement("canvas").getContext("webgl2") ?? document.createElement("canvas").getContext("webgl");
-    if (!gl) { setNoMap("This browser can't draw the map (WebGL is turned off or not available). The search and the list of places still work."); return; }
+    if (!gl) { setNoMap("This browser can't draw maps (WebGL is off or missing)."); return; }
     // Bundlers move MapLibre's code, so point it at the worker file copied into public/ at build time.
     maplibregl.setWorkerUrl(new URL(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/maplibre-gl-worker.mjs`, window.location.origin).href);
     const m = new maplibregl.Map({ container: mapEl.current, style: STYLE, center: [SOL.lng, SOL.lat], zoom: 14.2, attributionControl: { compact: true } });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     // If the street map can't be fetched, say so on the map instead of leaving it grey.
-    m.on("error", (e) => { if (!m.isStyleLoaded()) setNoMap("The street map didn't load, so the map can't be drawn just now. The search and the list of places still work."); });
-    m.getCanvas().addEventListener("webglcontextlost", () => setNoMap("The browser stopped drawing the map to save memory. Reload to try again; the search and the list still work."));
+    m.on("error", (e) => { if (!m.isStyleLoaded()) setNoMap("The street map didn't load just now."); });
+    m.getCanvas().addEventListener("webglcontextlost", () => setNoMap("The browser stopped drawing the map to save memory."));
     map.current = m;
     m.on("load", () => {
       const src = (id: string) => m.addSource(id, { type: "geojson", data: empty });
@@ -234,7 +237,7 @@ export default function MapApp() {
               {live === "on" ? "PostgreSQL with PostGIS is running in your browser; every result below is a real query."
                 : live === "starting" ? <span role="status"><span className="spin" aria-hidden="true" /> {boot}…</span>
                 : live === "failed" ? <span className="bad">{boot}</span>
-                : "This first view was recorded from the database. Change anything and PostgreSQL with PostGIS starts in your browser (about 45 MB, once)."}
+                : "This first view was recorded from the database; change the search and the real database starts in your browser."}
             </p>
           )}
         </header>
@@ -277,7 +280,7 @@ export default function MapApp() {
               )}
             </div>
             <p className="summary">
-              {db ? <><b>{results.length}</b> {results.length === 1 ? "place" : "places"}{when !== "any" && <>, all open {WHEN.find((w) => w.id === when)!.label.toLowerCase()}</>}{stepFree && ", step-free"}. Nearest first.</> : boot}
+              {db ? <><b>{results.length}</b> {results.length === 1 ? "place" : "places"}{when !== "any" && <>, all open {openLabel(WHEN.find((w) => w.id === when)!.label)}</>}{stepFree && ", step-free"}. Nearest first.</> : boot}
               {when === "any" && results.length > 0 && <> {openCount} open now.</>}
             </p>
             <ol className="results">{resultList}</ol>
@@ -339,7 +342,7 @@ export default function MapApp() {
         <footer>Places are made up. Map © OpenStreetMap contributors, OpenFreeMap.</footer>
       </aside>
       <div className="map" ref={mapEl} />
-      {noMap && <div className="nomap" role="status"><b>Map unavailable</b><p>{noMap}</p><button className="retry" onClick={() => location.reload()}>Try again</button></div>}
+      {noMap && <SketchMap origin={origin} radius={radius} results={results} hover={hover} reason={noMap} onPick={setOrigin} onHover={setHover} />}
       {!db && <div className="boot">{boot}…</div>}
       {message && <div className={message.bad ? "toast bad" : "toast"} role="status">{message.text}</div>}
     </div>
