@@ -24,6 +24,24 @@ export function SketchMap({ origin, radius, results, hover, reason, onPick, onHo
     streets.push(<line key={`a${i}`} x1={-200} y1={H / 2 + i * 70} x2={W + 200} y2={H / 2 + i * 70 + 90} className={wide ? "st wide" : "st"} />);
     streets.push(<line key={`b${i}`} x1={W / 2 + i * 82} y1={-200} x2={W / 2 + i * 82 - 70} y2={H + 200} className={i % 3 === 0 ? "st wide" : "st"} />);
   }
+  // Each label goes right of its dot, or left, below or above, whichever covers no dot, no other label and
+  // not the starting point.
+  type Box = [number, number, number, number];
+  const hit = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const taken: Box[] = [[W / 2 - 12, H / 2 - 12, W / 2 + 12, H / 2 + 12], ...results.map((p): Box => [x(p.lng) - 8, y(p.lat) - 8, x(p.lng) + 8, y(p.lat) + 8])];
+  const labels = results.map((p) => {
+    const px = x(p.lng), py = y(p.lat), w = p.name.length * 8.4;
+    const options = [
+      { dx: 11, dy: 5, anchor: "start" as const, box: [px + 10, py - 9, px + 12 + w, py + 9] as Box },
+      { dx: -11, dy: 5, anchor: "end" as const, box: [px - 12 - w, py - 9, px - 10, py + 9] as Box },
+      { dx: 0, dy: 24, anchor: "middle" as const, box: [px - w / 2, py + 9, px + w / 2, py + 28] as Box },
+      { dx: 0, dy: -14, anchor: "middle" as const, box: [px - w / 2, py - 30, px + w / 2, py - 9] as Box },
+    ];
+    const own = (b: Box) => taken.filter((t) => !(t[0] === px - 8 && t[1] === py - 8)).some((t) => hit(b, t));
+    const best = options.find((o) => !own(o.box)) ?? options[0]!;
+    taken.push(best.box);
+    return best;
+  });
   const pick = (e: MouseEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - box.left) / box.width) * W, py = ((e.clientY - box.top) / box.height) * H;
@@ -38,13 +56,16 @@ export function SketchMap({ origin, radius, results, hover, reason, onPick, onHo
         {streets}
         <circle cx={W / 2} cy={H / 2} r={r} className="walk" />
         <text x={W / 2} y={H / 2 - r - 8} textAnchor="middle" className="walk-label">{radius} m walk</text>
-        {results.map((p) => (
-          <g key={p.id} transform={`translate(${x(p.lng)} ${y(p.lat)})`} className={hover === p.id ? "pl on" : "pl"}
-            onMouseEnter={() => onHover(p.id)} onMouseLeave={() => onHover(null)}>
-            <circle r={hover === p.id ? 9 : 7} fill={CATEGORY_COLOR[p.category]} />
-            {(hover === p.id || results.length <= 8) && <text x={11} y={4}>{p.name}</text>}
-          </g>
-        ))}
+        {results.map((p, i) => {
+          const at = labels[i]!;
+          return (
+            <g key={p.id} transform={`translate(${x(p.lng)} ${y(p.lat)})`} className={hover === p.id ? "pl on" : "pl"}
+              onMouseEnter={() => onHover(p.id)} onMouseLeave={() => onHover(null)}>
+              <circle r={hover === p.id ? 9 : 7} fill={CATEGORY_COLOR[p.category]} />
+              {(hover === p.id || results.length <= 8) && <text x={at.dx} y={at.dy} textAnchor={at.anchor}>{p.name}</text>}
+            </g>
+          );
+        })}
         <g transform={`translate(${W / 2} ${H / 2})`} className="me"><circle r={9} /><circle r={3.5} className="dot" /></g>
       </svg>
       <div className="nomap-note" role="status">
