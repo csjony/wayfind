@@ -6,7 +6,7 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "build:static": "WAYFIND_STATIC=1 next build --webpack",
-    "demo-db": "node scripts/build-demo-db.mjs public/demo-db.tar.gz",
+    "demo-db": "node scripts/build-demo-db.mjs public/demo-db.tar.gz && node scripts/record-demo.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "copy-worker": "node -e \"const fs=require('node:fs');fs.mkdirSync('public',{recursive:true});fs.copyFileSync(require.resolve('maplibre-gl/dist/maplibre-gl-worker.mjs'),'public/maplibre-gl-worker.mjs')\"",

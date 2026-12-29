@@ -75,3 +75,11 @@ code { font: 12px ui-monospace, Menlo, monospace; background: #f1f3f6; padding: 
   .panel { border-right: 0; }
   .boot { inset: 0; }
 }
+.nomap { position: absolute; inset: 0 0 0 400px; display: grid; place-content: center; text-align: center; gap: 6px; padding: 24px; background: repeating-linear-gradient(45deg, #f3f5f7 0 12px, #eef1f4 12px 24px); color: var(--ink2); z-index: 2; }
+.nomap b { font-size: 16px; color: var(--ink); } .nomap p { margin: 0; max-width: 34em; }
+.demo .bad { color: #9f1239; }
+.spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+@media (max-width: 820px) { .nomap { inset: 0 0 auto 0; height: 55vh; } }
+.nomap .retry { justify-self: center; margin-top: 6px; }

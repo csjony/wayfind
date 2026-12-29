@@ -8,7 +8,7 @@ import { postgis } from "@electric-sql/pglite-postgis";
 import { Q } from "./sql";
 import type { Category, Db, List, QueryLog, User } from "./types";
 
-const USERS: User[] = [
+export const USERS: User[] = [
   { id: "11111111-1111-4111-8111-111111111111", email: "alex@example.com" },
   { id: "22222222-2222-4222-8222-222222222222", email: "sam@example.com" },
 ];

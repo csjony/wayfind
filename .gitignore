@@ -9,3 +9,4 @@ public/demo-db.tar.gz
 supabase/.branches
 supabase/.temp
 public/maplibre-gl-worker.mjs
+public/demo-recorded.json

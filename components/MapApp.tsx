@@ -3,7 +3,8 @@
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { demoDb } from "@/lib/demo-db";
+import { demoDb, USERS } from "@/lib/demo-db";
+import { recordedDb, type Recording } from "@/lib/recorded-db";
 import { supabaseDb } from "@/lib/supabase-db";
 import { CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, type Category, type Cluster, type Db, type DensityCell, type List, type ListPlace, type Nearby, type QueryLog } from "@/lib/types";
 
@@ -34,6 +35,9 @@ const metres = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).t
 export default function MapApp() {
   const [db, setDb] = useState<Db | null>(null);
   const [boot, setBoot] = useState("Starting");
+  // The in-browser database: not started yet (the first screen is recorded), starting, running, or failed.
+  const [live, setLive] = useState<"off" | "starting" | "on" | "failed">("off");
+  const [noMap, setNoMap] = useState<string | null>(null);
   const [origin, setOrigin] = useState(SOL);
   const [radius, setRadius] = useState(600);
   const [cats, setCats] = useState<Category[]>(["pharmacy"]);
@@ -54,10 +58,21 @@ export default function MapApp() {
   const map = useRef<MlMap | null>(null);
   const ready = useRef(false);
 
-  // Pick the backend: Supabase when configured, otherwise the in-browser database.
+  // Pick the backend: Supabase when configured; otherwise the demo, which draws its first screen from a
+  // recording and starts PostgreSQL in the browser only when someone asks for something else.
   useEffect(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    const make = url && key ? Promise.resolve(supabaseDb(url, key)) : demoDb(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/demo-db.tar.gz`, setBoot);
+    const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+    const startLive = () => {
+      setLive("starting");
+      return demoDb(`${base}/demo-db.tar.gz`, setBoot).then(
+        (d) => { setLive("on"); force((n) => n + 1); return d; },
+        (e) => { setLive("failed"); setBoot(`Couldn't start the database in this browser: ${(e as Error).message ?? e}`); throw e; },
+      );
+    };
+    const make: Promise<Db> = url && key
+      ? Promise.resolve(supabaseDb(url, key))
+      : fetch(`${base}/demo-recorded.json`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((rec: Recording) => recordedDb(rec, startLive, USERS), () => startLive());
     make.then((d) => { d.onQuery((q) => setQueries((qs) => [q, ...qs].slice(0, 12))); setDb(d); }).catch((e) => setBoot(`Couldn't start the database: ${e}`));
   }, []);
 
@@ -66,10 +81,16 @@ export default function MapApp() {
   // The map.
   useEffect(() => {
     if (!mapEl.current || map.current) return;
+    // Without WebGL the map can't be drawn; the search and the list still work.
+    const gl = document.createElement("canvas").getContext("webgl2") ?? document.createElement("canvas").getContext("webgl");
+    if (!gl) { setNoMap("This browser can't draw the map (WebGL is turned off or not available). The search and the list of places still work."); return; }
     // Bundlers move MapLibre's code, so point it at the worker file copied into public/ at build time.
     maplibregl.setWorkerUrl(new URL(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/maplibre-gl-worker.mjs`, window.location.origin).href);
     const m = new maplibregl.Map({ container: mapEl.current, style: STYLE, center: [SOL.lng, SOL.lat], zoom: 14.2, attributionControl: { compact: true } });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    // If the street map can't be fetched, say so on the map instead of leaving it grey.
+    m.on("error", (e) => { if (!m.isStyleLoaded()) setNoMap("The street map didn't load, so the map can't be drawn just now. The search and the list of places still work."); });
+    m.getCanvas().addEventListener("webglcontextlost", () => setNoMap("The browser stopped drawing the map to save memory. Reload to try again; the search and the list still work."));
     map.current = m;
     m.on("load", () => {
       const src = (id: string) => m.addSource(id, { type: "geojson", data: empty });
@@ -206,8 +227,16 @@ export default function MapApp() {
       <aside className="panel">
         <header>
           <h1>Wayfind</h1>
-          <p>What's open within a walk. Click the map to move the starting point.</p>
-          {db?.mode === "demo" && <p className="demo">Demo: PostgreSQL and PostGIS are running in your browser on made-up places in central Madrid.</p>}
+          <p>Find places that are open and a short walk away, like a pharmacy open on a Monday afternoon. Click the map to move the starting point.</p>
+          {db?.mode === "demo" && (
+            <p className="demo">
+              Made-up places in central Madrid.{" "}
+              {live === "on" ? "PostgreSQL with PostGIS is running in your browser; every result below is a real query."
+                : live === "starting" ? <span role="status"><span className="spin" aria-hidden="true" /> {boot}…</span>
+                : live === "failed" ? <span className="bad">{boot}</span>
+                : "This first view was recorded from the database. Change anything and PostgreSQL with PostGIS starts in your browser (about 45 MB, once)."}
+            </p>
+          )}
         </header>
         <nav className="tabs" role="tablist">
           {(["search", "lists", "queries"] as const).map((t) => (
@@ -310,6 +339,7 @@ export default function MapApp() {
         <footer>Places are made up. Map © OpenStreetMap contributors, OpenFreeMap.</footer>
       </aside>
       <div className="map" ref={mapEl} />
+      {noMap && <div className="nomap" role="status"><b>Map unavailable</b><p>{noMap}</p><button className="retry" onClick={() => location.reload()}>Try again</button></div>}
       {!db && <div className="boot">{boot}…</div>}
       {message && <div className={message.bad ? "toast bad" : "toast"} role="status">{message.text}</div>}
     </div>
