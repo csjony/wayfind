@@ -25,9 +25,9 @@ select
   case p.category
     when 'cafe' then (array['Café','Café','Bar','Tostadero'])[1 + floor(p.r_name2 * 4)::int] || ' ' || (array['Lumen','Olmo','Brasa','Atlas','Cierzo','Mirlo','Ámbar','Nogal','Faro','Carmín','Tilo','Sauce','Prisma','Aldaba','Rocío','Lince'])[1 + floor(p.r_name * 16)::int]
     when 'grocery' then (array['Mercado','Ultramarinos','Despensa','Colmado'])[1 + floor(p.r_name2 * 4)::int] || ' ' || (array['del Barrio','Verde','La Plaza','San Telmo','Norte','Central','La Esquina','El Patio'])[1 + floor(p.r_name * 8)::int]
-    when 'pharmacy' then 'Farmacia ' || (array['Alameda','Robledo','Cedro','Arcos','Puerta','Fuentes','Vega','Prado','Laurel','Mirador'])[1 + floor(p.r_name * 10)::int]
-    when 'clinic' then (array['Centro de Salud','Clínica','Consultorio'])[1 + floor(p.r_name2 * 3)::int] || ' ' || (array['Las Flores','Norte','Arcángel','Del Parque','Santa Ana','La Ribera'])[1 + floor(p.r_name * 6)::int]
-    when 'library' then 'Biblioteca ' || (array['Las Letras','Del Puente','Aurora','Los Olivos','Del Mirador'])[1 + floor(p.r_name * 5)::int]
+    when 'pharmacy' then 'Farmacia ' || (array['Alameda','Robledo','Cedro','Arcos','Puerta','Fuentes','Vega','Prado','Laurel','Mirador','Ortega','Serrano','Molina','Navarro','Herrera','Castaño','Ibarra','Montero','Lozano','Peñalver','Quintana','Salcedo','Toledo','Urrutia','Valero','Zamora','Benítez','Carrasco','Duarte','Esteban'])[1 + (p.i * 7 + p.i / 30) % 30]
+    when 'clinic' then (array['Centro de Salud','Clínica','Consultorio'])[1 + floor(p.r_name2 * 3)::int] || ' ' || (array['Las Flores','Norte','Arcángel','Del Parque','Santa Ana','La Ribera','Alameda','Los Robles','El Mirador','La Vega','El Encinar','La Fuente'])[1 + (p.i * 5) % 12]
+    when 'library' then 'Biblioteca ' || (array['Las Letras','Del Puente','Aurora','Los Olivos','Del Mirador','Las Acacias','El Faro','La Glorieta','Los Robles','El Mirlo','La Pradera','Los Tilos','El Encinar','La Fuente','Los Pinos','El Olmo','La Colina','Las Huertas'])[1 + (p.i * 5) % 18]
     when 'ev_charger' then 'Charging point ' || (array['A','B','C','D','E','F'])[1 + floor(p.r_name * 6)::int] || lpad(((p.i * 7) % 97)::text, 2, '0')
     else 'Bike dock ' || lpad(((p.i * 13) % 211)::text, 3, '0')
   end,
