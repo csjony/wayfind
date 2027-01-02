@@ -10,7 +10,9 @@ sql_paths = ["./seed.sql"]
 
 [auth]
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["https://*.vercel.app"]
+# Your own addresses, in full. A wildcard like https://*.vercel.app would let anyone with a Vercel
+# account have another person's sign-in link sent to a site of theirs.
+additional_redirect_urls = ["https://your-app.vercel.app"]
 
 [auth.email]
 enable_signup = true

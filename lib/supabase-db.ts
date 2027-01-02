@@ -9,7 +9,12 @@ export function supabaseDb(url: string, anonKey: string): Db {
   const sb = createClient(url, anonKey, { auth: { persistSession: true, detectSessionInUrl: true } });
   const listeners: ((q: QueryLog) => void)[] = [];
   let me: { id: string; email: string } | null = null;
-  sb.auth.onAuthStateChange((_e, s) => { me = s?.user ? { id: s.user.id, email: s.user.email ?? "" } : null; });
+  const watchers: (() => void)[] = [];
+  sb.auth.onAuthStateChange((_e, s) => {
+    const before = me?.id;
+    me = s?.user ? { id: s.user.id, email: s.user.email ?? "" } : null;
+    if (me?.id !== before) watchers.forEach((w) => w());
+  });
   const cats = (c: Category[] | null) => (c && c.length ? c : null);
 
   async function call<T>(label: string, fn: string, args: Record<string, unknown>): Promise<T[]> {
@@ -38,6 +43,7 @@ export function supabaseDb(url: string, anonKey: string): Db {
       if (error) throw new Error(error.message);
     },
     signOut: async () => { await sb.auth.signOut(); },
+    onUser: (fn) => { watchers.push(fn); },
     onQuery: (fn) => { listeners.push(fn); },
     nearby: (p) => call("Nearby places", "nearby_places", { lat: p.lat, lng: p.lng, radius_m: p.radius_m, categories: cats(p.categories), open_at: p.open_at, only_accessible: p.only_accessible }),
     allPlaces: (c) => call("Places for the map", "places_in_view", { min_lng: -180, min_lat: -90, max_lng: 180, max_lat: 90, categories: cats(c), max_results: 2000 }),

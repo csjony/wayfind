@@ -31,8 +31,8 @@ The [demo](https://csjony.github.io/wayfind/) runs PostgreSQL with PostGIS in yo
 
 **What it shows, in 30 seconds**
 
-- PostGIS used properly: `geography` points for distances in metres, one GiST index serving both the radius filter (`ST_DWithin`) and nearest-first ordering (`<->`), opening hours checked in the city's own time zone, hexagon-grid density (`ST_HexagonGrid`), DBSCAN clusters and vector tiles made in the database (`ST_AsMVT`).
-- Supabase the way it's meant to be used: the browser holds only the public anon key, and security lives in policies on the tables, tested with pgTAP on the real Supabase stack in CI.
+- PostGIS used properly: `geography` points for distances in metres, a GiST index behind the radius filter (`ST_DWithin`), nearest first (`<->`), opening hours checked in the city's own time zone and past midnight, densities and clusters measured in Madrid's own metric grid rather than Web Mercator, hexagon-grid density (`ST_HexagonGrid`), DBSCAN clusters and vector tiles made in the database (`ST_AsMVT`).
+- Supabase the way it's meant to be used: the browser holds only the public anon key, PostGIS stays out of the public API in its own schema, and security lives in policies on the tables, tested with pgTAP on the real Supabase stack in CI.
 - One codebase, two deployments: the Next.js app on Vercel with a tile route cached at the edge, and a static export for GitHub Pages where the database runs in WebAssembly.
 - The same test suite runs on PostgreSQL 17 with PostGIS and on PGlite, so the demo can't quietly drift from production.
 
@@ -52,11 +52,11 @@ The [demo](https://csjony.github.io/wayfind/) runs PostgreSQL with PostGIS in yo
 
 | Function | Does | PostGIS |
 | --- | --- | --- |
-| `nearby_places(lat, lng, radius_m, categories, open_at, only_accessible)` | Places within a radius, nearest first, with distance, walking minutes and whether they're open | `ST_DWithin`, `<->` on a GiST index |
-| `is_open(hours, at)` | Opening hours as JSON, split hours and 24-hour places, in Europe/Madrid time | |
+| `nearby_places(lat, lng, radius_m, categories, open_at, only_accessible)` | Places within a radius, nearest first, with distance, walking minutes and whether they're open | `ST_DWithin` on a GiST index, `<->` |
+| `is_open(hours, at)` | Opening hours as JSON, split hours, nights past twelve and 24-hour places, in Europe/Madrid time | |
 | `places_in_view(min_lng, min_lat, max_lng, max_lat, …)` | Everything in a bounding box | `&&` with `ST_MakeEnvelope` |
 | `places_mvt(z, x, y, categories)` | A Mapbox Vector Tile of places | `ST_TileEnvelope`, `ST_AsMVTGeom`, `ST_AsMVT` |
-| `place_density(side_m, categories)` | Places per km² on a hexagon grid | `ST_HexagonGrid` |
+| `place_density(side_m, categories)` | Places per km² on a hexagon grid, sides in real metres | `ST_HexagonGrid` |
 | `place_clusters(category, eps_m, min_points)` | Groups of nearby places, with a hull around each | `ST_ClusterDBSCAN`, `ST_ConvexHull` |
 | `list_with_places(list, lat, lng)` | A list's places with distances, as the caller (`security invoker`) | |
 
@@ -95,7 +95,7 @@ cp .env.example .env.local   # paste the local URL and anon key from `supabase s
 npm ci && npm run dev
 ```
 
-Deploy: `supabase link` and `supabase db push` for the database, then import the repository in Vercel with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Sign-in is by emailed link (Supabase Auth); add the Vercel domain to the allowed redirect URLs.
+Deploy: `supabase link` and `supabase db push` for the database, then import the repository in Vercel with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Sign-in is by emailed link (Supabase Auth); add your app's full address to the allowed redirect URLs, not a wildcard like `https://*.vercel.app`, which would let anyone with a Vercel account catch a sign-in link.
 
 The demo build on your machine: `npm run demo-db && npm run build:static`, then serve `out/`.
 
@@ -107,7 +107,7 @@ TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres npm test   # and o
 supabase test db                                        # pgTAP on the Supabase stack
 ```
 
-They check the seed is identical on both engines, radius and ordering, opening hours across split hours, Sundays, nights and time zones, that the radius search uses the GiST index, density and clusters, and the list policies from the anonymous, owner's and other person's side, including someone trying to create a list in another person's name. CI runs all three, plus both builds.
+They check the seed is identical on both engines, radius and ordering, opening hours across split hours, Sundays, nights past twelve and time zones, a hexagon's real size, that the radius search uses the GiST index, density and clusters, and the list policies from the anonymous, owner's and other person's side, including someone trying to create a list in another person's name. CI runs all three, plus both builds.
 
 ## Layout
 

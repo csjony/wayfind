@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const snapshot = new Blob([readFileSync("public/demo-db.tar.gz")]);
 const pg = await PGlite.create({ loadDataDir: snapshot, extensions: { postgis } });
+await pg.exec("set search_path to public, extensions");
 // The queries, read from lib/sql.ts so the recording runs exactly what the app runs.
 const sql = Object.fromEntries([...readFileSync("lib/sql.ts", "utf8").matchAll(/^\s+(\w+): "(.*)",$/gm)].map((m) => [m[1], m[2]]));
 // The map's first search (components/MapApp.tsx): pharmacies within 600 m of Sol, open on Monday at 15:30.

@@ -23,6 +23,7 @@ export function recordedDb(rec: Recording, startLive: () => Promise<Db>, users: 
   const listeners: ((q: QueryLog) => void)[] = [];
   const goLive = () => {
     starting ??= startLive().then((d) => { listeners.forEach((l) => d.onQuery(l)); live = d; return d; });
+    starting.catch(() => { starting = null; }); // a dropped connection: the next question tries again
     return starting;
   };
   const log = (label: string, sql: string, params: unknown[], rows: number, plan?: string) =>

@@ -2,7 +2,7 @@
 -- auth.uid() and roles), after `supabase db reset` has applied the migrations and seed.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(12);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'alex@example.com'),
@@ -27,6 +27,10 @@ select is_empty($$select 1 from public.list_places lp join public.lists l on l.i
 select throws_ok($$insert into public.list_places (list_id, place_id) select id, 2 from public.lists where name = 'Alex public'$$, '42501', null, 'Sam cannot add to Alex''s public list');
 select lives_ok($$insert into public.lists (name) values ('Sam list')$$, 'Sam can create a list');
 select is((select owner from public.lists where name = 'Sam list'), '22222222-2222-4222-8222-222222222222'::uuid, 'a new list belongs to whoever made it');
+
+select is_empty($$update public.list_places lp set note = 'x' from public.lists l where l.id = lp.list_id and l.name = 'Alex public' returning 1$$, 'Sam cannot change notes in Alex''s list');
+select throws_ok($$insert into public.places (name, category, address, geog) values ('x', 'cafe', 'x', 'POINT(0 0)')$$, '42501', null, 'nobody adds places through the API');
+select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'st\_%'), 0, 'PostGIS is not part of the API');
 
 select * from finish();
 rollback;

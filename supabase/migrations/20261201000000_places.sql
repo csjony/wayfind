@@ -2,7 +2,9 @@
 -- Points are stored as geography(Point, 4326) so distances are in metres on the spheroid;
 -- a GiST index serves both radius filters (ST_DWithin) and nearest-first ordering (<->).
 
-create extension if not exists postgis;
+-- Supabase's own schema for extensions: in "public", PostGIS's tables and 700 functions would be
+-- part of the API that anyone can call.
+create extension if not exists postgis with schema extensions;
 
 create type place_category as enum ('cafe', 'pharmacy', 'grocery', 'clinic', 'library', 'ev_charger', 'bike_dock');
 
@@ -13,6 +15,7 @@ create table public.places (
   address text not null,
   geog geography(Point, 4326) not null,
   -- {"mon": [["08:00","20:00"]], ...}; a day with no key is closed. Times are Europe/Madrid.
+  -- A span that ends before it starts runs past midnight: {"fri": [["20:00","02:30"]]}.
   hours jsonb not null default '{}',
   accessible boolean not null default false,
   created_at timestamptz not null default now()
@@ -24,12 +27,16 @@ create index places_merc_idx on public.places using gist (st_transform(geog::geo
 
 -- Open at a given moment, in the city's own time zone.
 create or replace function public.is_open(hours jsonb, at timestamptz default now())
-returns boolean language sql immutable parallel safe as $$
+returns boolean language sql stable parallel safe as $$
+  with here as (select at at time zone 'Europe/Madrid' t)
   select exists (
-    select 1
-    from jsonb_array_elements(hours -> lower(to_char(at at time zone 'Europe/Madrid', 'Dy'))) span
-    where (at at time zone 'Europe/Madrid')::time >= (span ->> 0)::time
-      and (at at time zone 'Europe/Madrid')::time < (span ->> 1)::time
+    select 1 from here, jsonb_array_elements(hours -> lower(to_char(t, 'Dy'))) span
+    where t::time >= (span ->> 0)::time
+      and (t::time < (span ->> 1)::time or (span ->> 1)::time <= (span ->> 0)::time)
+  ) or exists (
+    -- Still open from the evening before.
+    select 1 from here, jsonb_array_elements(hours -> lower(to_char(t - interval '1 day', 'Dy'))) span
+    where (span ->> 1)::time <= (span ->> 0)::time and t::time < (span ->> 1)::time
   )
 $$;
 
@@ -92,16 +99,19 @@ returns bytea language sql stable parallel safe as $$
   select coalesce((select st_asmvt(feats, 'places', 4096, 'geom') from feats where geom is not null), ''::bytea)
 $$;
 
+-- The next two measure on the ground, in UTM zone 30N (EPSG:25830), Madrid's own grid. In Web
+-- Mercator, the map's projection, a metre at this latitude is 76 cm and areas come out 1.7 times too big.
+
 -- Density on a hexagon grid (cells of side_m metres), for the heat view: places per square km.
 create or replace function public.place_density(side_m double precision default 400, categories place_category[] default null)
 returns table (geojson jsonb, places int, per_km2 double precision)
 language sql stable parallel safe as $$
   with pts as (
-    select st_transform(geog::geometry, 3857) g from public.places
+    select st_transform(geog::geometry, 25830) g from public.places
     where categories is null or category = any(categories)
   ),
   grid as (
-    select h.geom from st_hexagongrid(side_m, st_setsrid((select st_extent(g) from pts)::geometry, 3857)) h
+    select h.geom from st_hexagongrid(side_m, st_setsrid((select st_extent(g) from pts)::geometry, 25830)) h
   )
   select st_asgeojson(st_transform(grid.geom, 4326))::jsonb, count(pts.g)::int,
          round((count(pts.g) / (st_area(grid.geom) / 1e6))::numeric, 1)::double precision
@@ -114,8 +124,8 @@ create or replace function public.place_clusters(category place_category, eps_m 
 returns table (cluster int, places int, lat double precision, lng double precision, hull jsonb)
 language sql stable parallel safe as $$
   with c as (
-    select st_clusterdbscan(st_transform(geog::geometry, 3857), eps => eps_m, minpoints => min_points) over () cid,
-           st_transform(geog::geometry, 3857) g
+    select st_clusterdbscan(st_transform(geog::geometry, 25830), eps => eps_m, minpoints => min_points) over () cid,
+           st_transform(geog::geometry, 25830) g
     from public.places p where p.category = place_clusters.category
   )
   select cid, count(*)::int, st_y(st_transform(st_centroid(st_collect(g)), 4326)), st_x(st_transform(st_centroid(st_collect(g)), 4326)),

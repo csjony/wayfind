@@ -76,7 +76,7 @@ export default function MapApp() {
     const make: Promise<Db> = url && key
       ? Promise.resolve(supabaseDb(url, key))
       : fetch(`${base}/demo-recorded.json`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((rec: Recording) => recordedDb(rec, startLive, USERS), () => startLive());
-    make.then((d) => { d.onQuery((q) => setQueries((qs) => [q, ...qs].slice(0, 12))); setDb(d); }).catch((e) => setBoot(`Couldn't start the database: ${e}`));
+    make.then((d) => { d.onUser?.(() => force((n) => n + 1)); d.onQuery((q) => setQueries((qs) => [q, ...qs].slice(0, 12))); setDb(d); }).catch((e) => setBoot(`Couldn't start the database: ${e}`));
   }, []);
 
   const say = useCallback((text: string, bad = false) => { setMessage({ text, bad }); setTimeout(() => setMessage(null), 5000); }, []);
@@ -96,9 +96,10 @@ export default function MapApp() {
     m.getCanvas().addEventListener("webglcontextlost", () => setNoMap("The browser stopped drawing the map to save memory."));
     map.current = m;
     m.on("load", () => {
+      setNoMap(null); // it was only slow
       const src = (id: string) => m.addSource(id, { type: "geojson", data: empty });
       ["radius", "origin", "results", "density", "clusters", "list"].forEach(src);
-      m.addLayer({ id: "density", type: "fill", source: "density", paint: { "fill-color": ["interpolate", ["linear"], ["get", "per_km2"], 0, "#fff7ec", 20, "#fdbb84", 60, "#e34a33", 120, "#7f0000"], "fill-opacity": 0.55, "fill-outline-color": "#fff" }, layout: { visibility: "none" } });
+      m.addLayer({ id: "density", type: "fill", source: "density", paint: { "fill-color": ["interpolate", ["linear"], ["get", "per_km2"], 0, "#fff7ec", 35, "#fdbb84", 100, "#e34a33", 200, "#7f0000"], "fill-opacity": 0.55, "fill-outline-color": "#fff" }, layout: { visibility: "none" } });
       m.addLayer({ id: "clusters", type: "fill", source: "clusters", paint: { "fill-color": "#1d4ed8", "fill-opacity": 0.18 }, layout: { visibility: "none" } });
       m.addLayer({ id: "clusters-line", type: "line", source: "clusters", paint: { "line-color": "#1d4ed8", "line-width": 2 }, layout: { visibility: "none" } });
       m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#0f766e", "fill-opacity": 0.07 } });
@@ -110,7 +111,11 @@ export default function MapApp() {
       const hit = m.queryRenderedFeatures(e.point, { layers: ["places", "results"].filter((l) => m.getLayer(l)) });
       if (hit.length) {
         const f = hit[0]!;
-        new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setHTML(`<b>${f.properties.name}</b><br>${CATEGORY_LABEL[f.properties.category as Category]}`).addTo(m);
+        // As text, not HTML: names come from the database.
+        const label = document.createElement("div"), name = document.createElement("b");
+        name.textContent = f.properties.name;
+        label.append(name, document.createElement("br"), CATEGORY_LABEL[f.properties.category as Category]);
+        new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setDOMContent(label).addTo(m);
         return;
       }
       setOrigin({ lat: +e.lngLat.lat.toFixed(6), lng: +e.lngLat.lng.toFixed(6) });
@@ -138,19 +143,25 @@ export default function MapApp() {
     } else {
       m.addSource("places", { type: "geojson", data: empty });
       add({});
-      db.allPlaces(null).then((rows) => (m.getSource("places") as GeoJSONSource).setData(points(rows, (r) => ({ id: r.id, name: r.name, category: r.category }))));
+      db.allPlaces(null).then((rows) => (m.getSource("places") as GeoJSONSource).setData(points(rows, (r) => ({ id: r.id, name: r.name, category: r.category })))).catch((e) => say(e.message, true));
     }
   }, [db, ready.current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Search whenever the inputs change.
+  const asked = useRef(0);
   const search = useCallback(async () => {
     if (!db) return;
+    const turn = ++asked.current; // answers can arrive out of order; only the last question counts
     try {
       const rows = await db.nearby({ lat: origin.lat, lng: origin.lng, radius_m: radius, categories: cats.length ? cats : null, open_at: WHEN.find((w) => w.id === when)!.at(), only_accessible: stepFree });
-      setResults(rows);
-    } catch (e) { say((e as Error).message, true); }
+      if (turn === asked.current) setResults(rows);
+    } catch (e) { if (turn === asked.current) say((e as Error).message, true); }
   }, [db, origin, radius, cats, when, stepFree, say]);
-  useEffect(() => { search(); }, [search]);
+  useEffect(() => {
+    // A dragged slider asks once it rests, not at every step.
+    const t = setTimeout(search, asked.current ? 120 : 0);
+    return () => clearTimeout(t);
+  }, [search]);
 
   useEffect(() => {
     const m = map.current;
@@ -169,21 +180,27 @@ export default function MapApp() {
     vis("clusters", layer === "clusters");
     vis("clusters-line", layer === "clusters");
     if (m.getLayer("places")) m.setPaintProperty("places", "circle-opacity", layer === "places" ? 0.75 : 0.25);
+    let current = true;
+    const failed = (e: Error) => { if (current) say(e.message, true); };
     if (layer === "density") {
-      db.density(250, cats.length ? cats : null).then((cells: DensityCell[]) => (m.getSource("density") as GeoJSONSource).setData({
+      db.density(250, cats.length ? cats : null).then((cells: DensityCell[]) => void (current && (m.getSource("density") as GeoJSONSource).setData({
         type: "FeatureCollection", features: cells.map((c) => ({ type: "Feature", properties: { per_km2: c.per_km2, places: c.places }, geometry: c.geojson })),
-      }));
+      }))).catch(failed);
     }
     if (layer === "clusters") {
-      db.clusters(clusterCat, 150).then((cs: Cluster[]) => (m.getSource("clusters") as GeoJSONSource).setData({
+      db.clusters(clusterCat, 150).then((cs: Cluster[]) => void (current && (m.getSource("clusters") as GeoJSONSource).setData({
         type: "FeatureCollection", features: cs.map((c) => ({ type: "Feature", properties: { places: c.places }, geometry: c.hull })),
-      }));
+      }))).catch(failed);
     }
-  }, [db, layer, cats, clusterCat, ready.current]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { current = false; };
+  }, [db, layer, cats, clusterCat, say, ready.current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Lists, as row-level security lets the current user see them.
-  const refreshLists = useCallback(async () => { if (db) setLists(await db.lists()); }, [db]);
-  useEffect(() => { refreshLists(); }, [refreshLists]);
+  const refreshLists = useCallback(async () => {
+    try { if (db) setLists(await db.lists()); } catch (e) { say((e as Error).message, true); }
+  }, [db, say]);
+  const meId = db?.user()?.id;
+  useEffect(() => { refreshLists(); }, [refreshLists, meId]);
   useEffect(() => {
     if (!db || openList === null) { setListPlaces([]); return; }
     db.listPlaces(openList, origin).then(setListPlaces).catch((e) => say(e.message, true));
@@ -199,6 +216,14 @@ export default function MapApp() {
   const save = async (placeId: number, listId: number) => {
     try { await db!.addToList(listId, placeId); say("Saved to the list"); if (openList === listId) setListPlaces(await db!.listPlaces(listId, origin)); }
     catch (e) { say(`The database refused: ${(e as Error).message}`, true); }
+  };
+
+  const unsave = async (placeId: number, listId: number) => {
+    try { await db!.removeFromList(listId, placeId); setListPlaces(await db!.listPlaces(listId, origin)); }
+    catch (e) { say((e as Error).message, true); }
+  };
+  const beSomeone = async (change: () => Promise<void>) => {
+    try { await change(); setOpenList(null); force((n) => n + 1); refreshLists(); } catch (e) { say((e as Error).message, true); }
   };
 
   const toggleCat = (c: Category) => setCats((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]));
@@ -226,8 +251,8 @@ export default function MapApp() {
   )), [results, hover, when, lists, me, mine.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="app">
-      <aside className="panel">
+    <main className="app">
+      <div className="panel">
         <header>
           <h1>Wayfind</h1>
           <p>Find places that are open and a short walk away, like a pharmacy open on a Monday afternoon. Click the map to move the starting point.</p>
@@ -290,11 +315,11 @@ export default function MapApp() {
         {tab === "lists" && db && (
           <section>
             <div className="who">
-              {me ? <p>Signed in as <b>{me.email}</b>. <button className="link" onClick={async () => { await db.signOut(); setOpenList(null); force((n) => n + 1); refreshLists(); }}>Sign out</button></p>
+              {me ? <p>Signed in as <b>{me.email}</b>. <button className="link" onClick={() => beSomeone(() => db.signOut())}>Sign out</button></p>
                 : <p>Not signed in: you see public lists only.</p>}
               {db.users && (
                 <div className="as">Be:{db.users.map((u) => (
-                  <button key={u.id} className={me?.id === u.id ? "chip on" : "chip"} onClick={async () => { await db.signIn(u); setOpenList(null); force((n) => n + 1); refreshLists(); }}>{u.email.split("@")[0]}</button>
+                  <button key={u.id} className={me?.id === u.id ? "chip on" : "chip"} onClick={() => beSomeone(() => db.signIn(u))}>{u.email.split("@")[0]}</button>
                 ))}</div>
               )}
               {!db.users && !me && <SignIn db={db} say={say} />}
@@ -313,7 +338,7 @@ export default function MapApp() {
                           <span className="dot" style={{ background: CATEGORY_COLOR[p.category] }} />
                           <span className="name"><b>{p.name}</b><small>{CATEGORY_LABEL[p.category]}</small></span>
                           {p.distance_m !== null && <span className="dist"><b>{metres(p.distance_m)}</b></span>}
-                        </button></li>
+                        </button>{l.owner === me?.id && <button className="link" aria-label={`Remove ${p.name}`} onClick={() => unsave(p.place_id, l.id)}>Remove</button>}</li>
                       ))}
                       {!listPlaces.length && <li className="muted">Nothing saved yet.</li>}
                     </ol>
@@ -340,12 +365,12 @@ export default function MapApp() {
           </section>
         )}
         <footer>Places are made up. Map © OpenStreetMap contributors, OpenFreeMap.</footer>
-      </aside>
+      </div>
       <div className="map" ref={mapEl} />
       {noMap && <SketchMap origin={origin} radius={radius} results={results} hover={hover} reason={noMap} onPick={setOrigin} onHover={setHover} />}
       {!db && <div className="boot">{boot}…</div>}
       {message && <div className={message.bad ? "toast bad" : "toast"} role="status">{message.text}</div>}
-    </div>
+    </main>
   );
 }
 

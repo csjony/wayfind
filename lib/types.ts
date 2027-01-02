@@ -44,6 +44,8 @@ export interface Db {
   createList(name: string, isPublic: boolean): Promise<List>;
   addToList(listId: number, placeId: number, note?: string): Promise<void>;
   removeFromList(listId: number, placeId: number): Promise<void>;
+  /** Called when who is signed in changes by itself: a session found on load, a link followed, a token that ran out. */
+  onUser?(fn: () => void): void;
   onQuery(fn: (q: QueryLog) => void): void;
   /** Demo only, for tests: any SQL as the current user. */
   raw?(sql: string, params: unknown[]): Promise<any[]>; // eslint-disable-line @typescript-eslint/no-explicit-any

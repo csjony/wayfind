@@ -19,7 +19,7 @@ jobs:
         run: |
           mkdir -p site && cp -r out site/wayfind
           npx --yes serve@14 -l 4173 site >/dev/null 2>&1 &
-          cd .github/scripts && npm init -y >/dev/null && npm i playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          cd .github/scripts && npm init -y >/dev/null && npm i playwright@1.63.0 @axe-core/playwright@4.11.0 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           node shots.mjs http://localhost:4173/wayfind/ ../../shots
       - name: Publish
         run: |

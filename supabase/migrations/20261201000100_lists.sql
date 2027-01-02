@@ -36,6 +36,9 @@ create policy "read places of lists you can read" on public.list_places for sele
   using (exists (select 1 from public.lists l where l.id = list_id and (l.is_public or l.owner = (select auth.uid()))));
 create policy "add to your own lists" on public.list_places for insert to authenticated
   with check (exists (select 1 from public.lists l where l.id = list_id and l.owner = (select auth.uid())));
+create policy "change notes in your own lists" on public.list_places for update to authenticated
+  using (exists (select 1 from public.lists l where l.id = list_id and l.owner = (select auth.uid())))
+  with check (exists (select 1 from public.lists l where l.id = list_id and l.owner = (select auth.uid())));
 create policy "remove from your own lists" on public.list_places for delete to authenticated
   using (exists (select 1 from public.lists l where l.id = list_id and l.owner = (select auth.uid())));
 

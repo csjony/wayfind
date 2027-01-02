@@ -18,6 +18,7 @@ export async function demoDb(snapshotUrl: string, onProgress?: (msg: string) => 
   const snapshot = await (await fetch(snapshotUrl)).blob();
   onProgress?.("Starting PostgreSQL with PostGIS in your browser");
   const pg = await PGlite.create({ loadDataDir: snapshot, extensions: { postgis } });
+  await pg.exec("set search_path to public, extensions"); // Supabase's; PGlite starts with its own
   let me: User | null = null;
   const listeners: ((q: QueryLog) => void)[] = [];
 

@@ -108,6 +108,17 @@ describe.each(backends)("%s", (_name, make) => {
     expect(await at("2026-12-14T08:30:00Z")).toBe(true);
   });
 
+  it("is_open follows a night past twelve, into the next day", async () => {
+    const h = '{"fri":[["20:00","02:30"]],"sat":[["13:00","16:00"],["20:00","00:00"]]}';
+    const at = async (ts: string) => (await run(null, "select is_open($1::jsonb, $2::timestamptz) o", [h, ts]))[0].o;
+    expect(await at("2026-12-11T19:59:00+01:00")).toBe(false); // Friday
+    expect(await at("2026-12-11T23:30:00+01:00")).toBe(true);
+    expect(await at("2026-12-12T02:29:00+01:00")).toBe(true); // already Saturday
+    expect(await at("2026-12-12T02:30:00+01:00")).toBe(false);
+    expect(await at("2026-12-12T23:59:00+01:00")).toBe(true); // "00:00" is the end of the day
+    expect(await at("2026-12-13T00:00:00+01:00")).toBe(false);
+  });
+
   it("the radius search uses the GiST index", async () => {
     const plan = await run(null, "explain (costs off) select * from nearby_places($1, $2, 500)", [SOL.lat, SOL.lng]);
     expect(plan.map((r) => r["QUERY PLAN"]).join("\n")).toMatch(/places_geog_idx/);
@@ -117,6 +128,11 @@ describe.each(backends)("%s", (_name, make) => {
     const cells = await run(null, "select * from place_density(400)");
     expect(cells.reduce((s, c) => s + c.places, 0)).toBe(900);
     expect(cells[0].geojson.type).toBe("Polygon");
+    // A 400 m hexagon covers 1.5 * sqrt(3) * 0.4^2 = 0.416 km2 on the ground, so one place in it is 2.4 per km2.
+    const one = cells.find((c) => c.places === 1);
+    expect(one.per_km2).toBeCloseTo(2.4, 1);
+    const [side] = await run(null, "select st_distance(st_pointn(r, 1)::geography, st_pointn(r, 2)::geography) m from (select st_exteriorring(st_geomfromgeojson($1)) r) x", [JSON.stringify(one.geojson)]);
+    expect(Math.abs(side.m - 400)).toBeLessThan(2);
     const clusters = await run(null, "select * from place_clusters('cafe', 150)");
     expect(clusters.length).toBeGreaterThan(2);
     expect(clusters[0].places).toBeGreaterThanOrEqual(clusters.at(-1).places);
@@ -136,6 +152,10 @@ describe.each(backends)("%s", (_name, make) => {
     expect(await run(SAM, "update lists set is_public = true where id = 1 returning id")).toEqual([]);
     const made = await run(SAM, "insert into lists (name, is_public) values ('Sam test', false) returning owner");
     expect(made[0].owner).toBe(SAM);
+    // Notes: Sam's own, and not Alex's.
+    expect(await run(SAM, "update list_places set note = 'ramp at the back' where list_id = 3 returning note")).not.toEqual([]);
+    expect(await run(SAM, "update list_places set note = 'mine now' where list_id = 2 returning note")).toEqual([]);
+    await expect(run(SAM, "update list_places set list_id = 2 where list_id = 3")).rejects.toThrow(/row-level security/);
     await expect(run(SAM, `insert into lists (owner, name) values ('${ALEX}', 'Pretending to be Alex')`)).rejects.toThrow(/row-level security/);
   });
 });
